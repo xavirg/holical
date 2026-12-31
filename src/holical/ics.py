@@ -51,11 +51,10 @@ def summary(cal: CalendarConfig, h: Holiday) -> str:
     return f"{h.name} ({PROVISIONAL_LABEL[cal.language]})" if h.provisional else h.name
 
 
-# Event properties covered by PublishedEvent's named fields or by bookkeeping.
-_KNOWN_EVENT_PROPS = frozenset(
-    {"BEGIN", "END", "UID", "SUMMARY", "STATUS", "CATEGORIES"}
-    | {"DTSTAMP", "LAST-MODIFIED", "SEQUENCE"}
-)
+# Properties covered by PublishedEvent's named fields (only the first, parameterless
+# occurrence: repeats and parameters are not captured there) and bookkeeping.
+_NAMED_EVENT_PROPS = frozenset({"UID", "SUMMARY", "STATUS", "CATEGORIES"})
+_SKIPPED_EVENT_PROPS = frozenset({"BEGIN", "END", "DTSTAMP", "LAST-MODIFIED", "SEQUENCE"})
 
 
 def parse(content: bytes) -> tuple[dict[str, str], dict[str, PublishedEvent]]:
@@ -65,6 +64,9 @@ def parse(content: bytes) -> tuple[dict[str, str], dict[str, PublishedEvent]]:
         raise FeedError(f"invalid iCalendar data: {e}") from e
     if not isinstance(cal, Calendar):
         raise FeedError("expected a single VCALENDAR")
+    # icalendar skips unparsable lines; anything it skipped would be invisible to the diff.
+    if errors := [e for c in cal.walk() for e in c.errors]:
+        raise FeedError(f"unparsable content: {errors}")
     events: dict[str, PublishedEvent] = {}
     try:
         for ev in cal.events:
@@ -81,29 +83,35 @@ def parse(content: bytes) -> tuple[dict[str, str], dict[str, PublishedEvent]]:
                 sequence=ev.sequence,
                 dtstamp=stamp,
                 categories=tuple(sorted(str(c) for c in ev.categories)),
-                other=tuple(
-                    sorted(
-                        [
-                            str(ev.content_line(k, v))
-                            for k, v in ev.property_items(recursive=False)
-                            if k not in _KNOWN_EVENT_PROPS
-                        ]
-                        + [_text(sub) for sub in ev.subcomponents]
-                    )
-                ),
+                other=_other(ev),
             )
             events[published.uid] = published
     except ValueError as e:  # icalendar raises InvalidCalendar(ValueError)
         raise FeedError(str(e)) from e
-    # Every calendar-level property and non-event component, so any change is seen.
+    # Every calendar-level property (with parameters) and non-event component, so any
+    # change is seen.
     header: dict[str, str] = {}
     for k, v in cal.property_items(recursive=False):
         if k not in ("BEGIN", "END"):
-            header[k] = "\n".join(filter(None, (header.get(k), _text(v))))
+            line = str(cal.content_line(k, v))
+            header[k] = "\n".join(filter(None, (header.get(k), line)))
     for sub in cal.subcomponents:
         if (name := str(sub.name)) != "VEVENT":
             header[name] = "\n".join(filter(None, (header.get(name), _text(sub))))
     return header, events
+
+
+def _other(ev: Event) -> tuple[str, ...]:
+    named: set[str] = set()
+    lines = []
+    for k, v in ev.property_items(recursive=False):
+        if k in _SKIPPED_EVENT_PROPS:
+            continue
+        if k in _NAMED_EVENT_PROPS and k not in named and not getattr(v, "params", None):
+            named.add(k)
+            continue
+        lines.append(str(ev.content_line(k, v)))
+    return tuple(sorted(lines + [_text(sub) for sub in ev.subcomponents]))
 
 
 def _text(value: Any) -> str:
@@ -125,7 +133,10 @@ def render(
     holidays: list[Holiday],
     previous: dict[str, PublishedEvent],
     now: datetime,
+    pending: dict[str, PublishedEvent] | None = None,
 ) -> bytes:
+    """`pending` holds the feed of an open review PR: an event that already matches it
+    keeps its stamp and sequence, so re-running the build doesn't churn the PR."""
     now = now.astimezone(UTC).replace(microsecond=0)
     out = Calendar()
     out.add("prodid", PRODID)
@@ -142,9 +153,17 @@ def render(
         event_uid = uid(cal.key, h.date)
         title = summary(cal, h)
         status = "TENTATIVE" if h.provisional else "CONFIRMED"
+        fields = (title, status, (h.kind.value,))
         prev = previous.get(event_uid)
-        if prev is not None and prev.content() == (title, status, (h.kind.value,)):
+        pend = (pending or {}).get(event_uid)
+        if prev is not None and prev.content() == fields:
             sequence, stamp = prev.sequence, prev.dtstamp
+        elif (
+            pend is not None
+            and pend.content() == fields
+            and (prev is None or pend.sequence > prev.sequence)
+        ):
+            sequence, stamp = pend.sequence, pend.dtstamp
         else:
             sequence, stamp = (prev.sequence + 1 if prev else 0), now
 

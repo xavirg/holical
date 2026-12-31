@@ -1,10 +1,21 @@
-# Barcelona announced its 2027 local holidays before the Generalitat's open data
-# had them: https://ajuntament.barcelona.cat/calendarifestius/ca/
-# Once the official source lists the same dates, the build keeps these names and
-# warns to turn the entries into `rename`. Different dates fail the build.
+# Manual corrections for 2027. Each key is a feed path without .ics (country/region/id). Supported:
+#   rename: {YYYY-MM-DD: name}   give a local-language name to an existing day
+#   add:    [{date: YYYY-MM-DD, name: ..., kind: local|public}]
+#   remove: [YYYY-MM-DD]
+#   confirmed_by: URL            official page that confirms the year's public dates
+# Overrides that stop matching the data fail the build, so they never go stale.
+#
+# The 2027 local holidays were in the DOGC before the Generalitat's open data had them:
+# Ordre EMT/252/2026 (DOGC 9816, 16 December 2026),
+# https://dogc.gencat.cat/ca/document-del-dogc/?documentId=1061695
+# Once the open data lists them, the build warns to turn these `add` entries into
+# `rename`. Different dates fail the build.
 es/ct/barcelona:
-  # The page also lists the 12 national and Catalan days, matching the library.
-  confirmed_by: https://ajuntament.barcelona.cat/calendarifestius/ca/
   add:
     - {date: 2027-05-17, name: Segona Pasqua (Pasqua Granada), kind: local}
     - {date: 2027-09-24, name: La Mercè, kind: local}
+
+es/ct/tiana:
+  add:
+    - {date: 2027-05-17, name: Segona Pasqua (Pasqua Granada), kind: local}
+    - {date: 2027-09-16, name: Sant Cebrià, kind: local}

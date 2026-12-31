@@ -10,14 +10,15 @@ calendars:
     place: Tiana            # used in local holiday titles
     country: ES             # ISO 3166-1 alpha-2
     subdiv: CT              # ISO 3166-2 region; omit for country-wide holidays only
-    language: ca            # any language `holidays` supports for the country
+    language: ca            # a language `holidays` supports for the country (see below)
     timezone: Europe/Madrid
     source: {name: catalonia, municipality: "08282"}   # INE code; omit for no local holidays
 ```
 
-To add a city, add an entry and push. Without `subdiv` the feed is `<country>/<id>.ics`, e.g.
+To add a city, add an entry and open a PR against `main`. Without `subdiv` the feed is `<country>/<id>.ics`, e.g.
 `country: FR` with `language: fr`, or `country: SI` with `language: sl`. Regions with municipal
-holidays need a source, see [sources.md](sources.md).
+holidays need a source, see [sources.md](sources.md). A calendar with a `source` also needs a language with a
+"(provisional)" label in `PROVISIONAL_LABEL` (`src/holical/model.py`): `ca`, `de`, `en_US`, `es`, `fr` or `sl`.
 
 `overrides/<year>.yaml` holds manual corrections, reviewed like code:
 
@@ -36,7 +37,8 @@ the build only warns you to turn the `add` into a `rename`.
 
 Until the official source publishes a year, its national and regional dates are marked provisional. If you have
 checked them against another official page, such as a town hall's holiday calendar, record that page and the year is
-published as confirmed:
+published as confirmed. It only applies to calendars with a `source`; on any other calendar `holical check` and the
+build reject it:
 
 ```yaml
 es/ct/barcelona:

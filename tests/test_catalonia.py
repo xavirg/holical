@@ -61,8 +61,30 @@ class TestRecorded:
         assert date(2026, 9, 11) in public
         assert date(2026, 11, 1) not in public  # Sunday, not moved
 
-    def test_unpublished_year(self) -> None:
+    def test_2027_public_published_before_local(self) -> None:
         y = source().fetch(2027)
+        # Ordre EMT/52/2026, DOGC 9637.
+        assert y.public == frozenset(
+            date(2027, m, d)
+            for m, d in [
+                (1, 1),
+                (1, 6),
+                (3, 26),
+                (3, 29),
+                (5, 1),
+                (6, 24),
+                (9, 11),
+                (10, 12),
+                (11, 1),
+                (12, 6),
+                (12, 8),
+                (12, 25),
+            ]
+        )
+        assert y.local is None
+
+    def test_unpublished_year(self) -> None:
+        y = source().fetch(2028)
         assert y.public is None
         assert y.local is None
 
@@ -103,6 +125,15 @@ def test_sub_localities_and_other_labels_are_ignored() -> None:
     assert source().fetch(2026).local == frozenset({date(2026, 6, 13)})
 
 
+@pytest.mark.parametrize("label", ["Sant Jordi", "prueba", "Festa Local 1"])
+@responses.activate
+def test_unknown_local_labels_fail(label: str) -> None:
+    responses.get(PUBLIC_URL, json=[])
+    responses.get(LOCAL_URL, json=[_row("2026-06-13"), _row("2026-04-23", festiu=label)])
+    with pytest.raises(SourceError, match="unknown labels"):
+        source().fetch(2026)
+
+
 @responses.activate
 def test_schema_drift_fails_loudly() -> None:
     responses.get(PUBLIC_URL, json=[{"year": "2026", "date": "2026-01-01"}])
@@ -121,8 +152,28 @@ def test_local_row_without_pedania_is_schema_drift() -> None:
 
 
 @responses.activate
+def test_public_row_without_codi_is_schema_drift() -> None:
+    responses.get(PUBLIC_URL, json=[{"any": "2026", "data": "2026-01-01T00:00:00.000"}])
+    with pytest.raises(SourceError, match="unexpected response schema"):
+        source().fetch(2026)
+
+
+@pytest.mark.parametrize("codi", ["F2026-A001", "F2025-G001", "G001", ""])
+@responses.activate
+def test_public_rows_that_are_not_general_holidays_fail(codi: str) -> None:
+    rows = [
+        {"codi": "F2026-G001", "any": "2026", "data": "2026-01-01T00:00:00.000"},
+        {"codi": codi, "any": "2026", "data": "2026-06-17T00:00:00.000"},
+    ]
+    responses.get(PUBLIC_URL, json=rows)
+    with pytest.raises(SourceError, match="aren't general holidays"):
+        source().fetch(2026)
+
+
+@responses.activate
 def test_rows_from_another_year_fail() -> None:
-    responses.get(PUBLIC_URL, json=[{"any_calendari": "2026", "data": "2025-12-31T00:00:00"}])
+    row = {"codi": "F2026-G001", "any": "2026", "data": "2025-12-31T00:00:00"}
+    responses.get(PUBLIC_URL, json=[row])
     with pytest.raises(SourceError, match="outside 2026"):
         source().fetch(2026)
 
@@ -178,34 +229,9 @@ def test_non_array_response_is_source_error() -> None:
 
 
 @responses.activate
-def test_sub_regional_public_rows_are_ignored() -> None:
-    def row(day: str, where: str | None) -> dict[str, str]:
-        r = {"any_calendari": "2026", "data": f"{day}T00:00:00.000"}
-        return r | ({"localitzaci": where} if where else {})
-
-    responses.get(
-        PUBLIC_URL,
-        json=[
-            row("2026-01-01", None),
-            row("2026-01-06", "Catalunya"),
-            row("2026-09-11", "C. A. de Catalunya"),
-            row("2026-06-17", "Aran"),
-        ],
-    )
-    responses.get(LOCAL_URL, json=[])
-    assert source().fetch(2026).public == frozenset(
-        {
-            date(2026, 1, 1),
-            date(2026, 1, 6),
-            date(2026, 9, 11),
-        }
-    )
-
-
-@responses.activate
 def test_truncated_response_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("holical.sources.catalonia.ROW_LIMIT", 2)
-    rows = [{"any_calendari": "2026", "data": "2026-01-01T00:00:00.000"}] * 2
+    rows = [{"codi": "F2026-G001", "any": "2026", "data": "2026-01-01T00:00:00.000"}] * 2
     responses.get(PUBLIC_URL, json=rows)
     with pytest.raises(SourceError, match="truncated"):
         source().fetch(2026)

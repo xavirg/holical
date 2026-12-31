@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Hashable
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import holidays
@@ -92,7 +92,7 @@ class AddEntry(_Strict):
 
 class CalendarOverride(_Strict):
     add: list[AddEntry] = []
-    rename: dict[dt.date, str] = {}
+    rename: dict[dt.date, Annotated[str, Field(min_length=1)]] = {}
     remove: list[dt.date] = []
     # Official page where a person checked the year's public dates while the source
     # still lacks them; publishes the year as confirmed instead of provisional.
@@ -155,10 +155,12 @@ def load_overrides(directory: Path, year: int, config: Config) -> dict[str, Cale
         overrides = OverrideFile.model_validate(_load_yaml(path) or {}).root
     except ValueError as e:
         raise ConfigError(f"{path}: {e}") from e
-    known = {c.key for c in config.calendars}
+    calendars = {c.key: c for c in config.calendars}
     for cal_id, override in overrides.items():
-        if cal_id not in known:
+        if cal_id not in calendars:
             raise ConfigError(f"{path}: unknown calendar {cal_id!r}")
+        if override.confirmed_by is not None and calendars[cal_id].source is None:
+            raise ConfigError(f"{path}: {cal_id}: 'confirmed_by' needs an official source")
         if wrong := [d for d in override.dates() if d.year != year]:
             raise ConfigError(f"{path}: dates outside {year}: {wrong}")
     return overrides

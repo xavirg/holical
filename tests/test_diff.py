@@ -71,6 +71,16 @@ def test_dirs_and_markdown(tmp_path: Path, berlin: CalendarConfig) -> None:
     assert overall([]) is Change.NONE
 
 
+def test_deleting_a_dotfile_is_destructive(tmp_path: Path) -> None:
+    old, new = tmp_path / "old", tmp_path / "new"
+    old.mkdir()
+    new.mkdir()
+    (old / ".nojekyll").write_text("")
+    diffs = diff_dirs(old, new)
+    assert [d.feed for d in diffs] == [".nojekyll"]
+    assert overall(diffs) is Change.DESTRUCTIVE
+
+
 def test_confirmation_with_rename_is_destructive(berlin: CalendarConfig) -> None:
     a = feed(berlin, Holiday(D1, "Neujahr", Kind.PUBLIC, provisional=True))
     b = feed(berlin, Holiday(D1, "Neujahrstag", Kind.PUBLIC))
@@ -121,6 +131,11 @@ def test_any_other_event_change_is_destructive(berlin: CalendarConfig) -> None:
             b"END:VEVENT",
             b"BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT1H\r\nEND:VALARM\r\nEND:VEVENT",
         ),
+        # Repeats and parameters of the properties PublishedEvent names.
+        (b"SUMMARY:Neujahr\r\n", b"SUMMARY:Neujahr\r\nSUMMARY:Other\r\n"),
+        (b"SUMMARY:Neujahr\r\n", b"SUMMARY;LANGUAGE=en:Neujahr\r\n"),
+        (b"STATUS:CONFIRMED", b"STATUS;X-A=1:CONFIRMED"),
+        (b"UID:", b"UID;X-A=1:"),
     ]
     for before, after in edits:
         assert before in added
@@ -141,6 +156,7 @@ def test_any_header_change_is_destructive(berlin: CalendarConfig) -> None:
     a = feed(berlin, Holiday(D1, "Neujahr", Kind.PUBLIC))
     for b in (
         a.replace(b"METHOD:PUBLISH", b"METHOD:REQUEST"),
+        a.replace(b"X-WR-CALNAME:", b"X-WR-CALNAME;LANGUAGE=en:"),
         a.replace(b"BEGIN:VEVENT", b"BEGIN:VTODO\r\nUID:t\r\nEND:VTODO\r\nBEGIN:VEVENT", 1),
     ):
         assert diff_feed("berlin", a, b).change is Change.DESTRUCTIVE

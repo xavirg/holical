@@ -41,6 +41,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         args.overrides,
         args.out,
         previous_dir=args.previous,
+        pending_dir=args.pending,
         session=make_session(),
         now=datetime.now(UTC),
         base_url=args.base_url,
@@ -114,7 +115,7 @@ def cmd_alerts(args: argparse.Namespace) -> int:
         )
     except (ValueError, KeyError, TypeError) as e:
         raise ConfigError(f"{args.report}: not a valid build report: {e!r}") from e
-    today = date.fromisoformat(args.today) if args.today else datetime.now(UTC).date()
+    today = args.today or datetime.now(UTC).date()
     print(json.dumps(alerts(report, today), ensure_ascii=False))
     return 0
 
@@ -132,6 +133,11 @@ def parser() -> argparse.ArgumentParser:
     b.add_argument(
         "--previous", type=Path, help="currently published feeds (keeps DTSTAMP/SEQUENCE)"
     )
+    b.add_argument(
+        "--pending",
+        type=Path,
+        help="feeds of an open review PR (reuses their DTSTAMP/SEQUENCE so the PR doesn't churn)",
+    )
     b.add_argument("--report", type=Path, help="write a JSON build report")
     b.add_argument("--base-url", help="public URL of the feeds, for webcal links")
     b.set_defaults(func=cmd_build)
@@ -147,7 +153,7 @@ def parser() -> argparse.ArgumentParser:
 
     a = sub.add_parser("alerts", help="list issues to open for a build report")
     a.add_argument("report", type=Path)
-    a.add_argument("--today", help="YYYY-MM-DD (default: today, UTC)")
+    a.add_argument("--today", type=date.fromisoformat, help="YYYY-MM-DD (default: today, UTC)")
     a.set_defaults(func=cmd_alerts)
     return p
 

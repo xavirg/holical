@@ -1,1 +1,12 @@
-[]
+[{"codi":"F2027-G001","any":"2027","data":"2027-01-01T00:00:00.000","nom_del_festiu":"Cap d'Any"}
+,{"codi":"F2027-G002","any":"2027","data":"2027-01-06T00:00:00.000","nom_del_festiu":"Reis"}
+,{"codi":"F2027-G003","any":"2027","data":"2027-03-26T00:00:00.000","nom_del_festiu":"Divendres Sant"}
+,{"codi":"F2027-G004","any":"2027","data":"2027-03-29T00:00:00.000","nom_del_festiu":"Dilluns de Pasqua Florida"}
+,{"codi":"F2027-G005","any":"2027","data":"2027-05-01T00:00:00.000","nom_del_festiu":"Festa del Treball"}
+,{"codi":"F2027-G006","any":"2027","data":"2027-06-24T00:00:00.000","nom_del_festiu":"Sant Joan"}
+,{"codi":"F2027-G007","any":"2027","data":"2027-09-11T00:00:00.000","nom_del_festiu":"Diada Nacional de Catalunya"}
+,{"codi":"F2027-G008","any":"2027","data":"2027-10-12T00:00:00.000","nom_del_festiu":"Festa Nacional d'Espanya"}
+,{"codi":"F2027-G009","any":"2027","data":"2027-11-01T00:00:00.000","nom_del_festiu":"Tots Sants"}
+,{"codi":"F2027-G010","any":"2027","data":"2027-12-06T00:00:00.000","nom_del_festiu":"Dia de la Constitució"}
+,{"codi":"F2027-G011","any":"2027","data":"2027-12-08T00:00:00.000","nom_del_festiu":"La Immaculada"}
+,{"codi":"F2027-G012","any":"2027","data":"2027-12-25T00:00:00.000","nom_del_festiu":"Nadal"}]

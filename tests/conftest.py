@@ -26,7 +26,7 @@ def _no_github_env(monkeypatch: pytest.MonkeyPatch) -> None:
 def _fixture_for(url: str) -> str:
     parsed = urlparse(url)
     where = parse_qs(parsed.query)["$where"][0]
-    year = re.search(r"any_calendari='(\d{4})'", where)
+    year = re.search(r"any(?:_calendari)?='(\d{4})'", where)
     assert year
     if parsed.path.endswith(f"{PUBLIC_DATASET}.json"):
         name = f"public-{year[1]}.json"

@@ -2,6 +2,7 @@
 #   rename: {YYYY-MM-DD: name}   give a local-language name to an existing day
 #   add:    [{date: YYYY-MM-DD, name: ..., kind: local|public}]
 #   remove: [YYYY-MM-DD]
+#   confirmed_by: URL            official page that confirms the year's public dates
 # Overrides that stop matching the data fail the build, so they never go stale.
 es/ct/barcelona:
   rename:
