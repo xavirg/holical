@@ -103,6 +103,7 @@ class TestOverrides:
             ("nope:\n  remove: [2026-01-01]\n", "unknown calendar"),
             ("es/ct/tiana:\n  remove: [2025-01-01]\n", "outside 2026"),
             ("es/ct/tiana:\n  delete: [2026-01-01]\n", "Extra inputs"),
+            ("es/ct/tiana:\n  confirmed_by: not-a-url\n", "pattern"),
             ("es/ct/tiana:\n  add: [{date: 2026-01-01}]\n", "name"),
             ("es/ct/tiana:\n  remove: [2026-01-01, 2026-01-01]\n", "duplicate dates in remove"),
             (

@@ -94,6 +94,9 @@ class CalendarOverride(_Strict):
     add: list[AddEntry] = []
     rename: dict[dt.date, str] = {}
     remove: list[dt.date] = []
+    # Official page where a person checked the year's public dates while the source
+    # still lacks them; publishes the year as confirmed instead of provisional.
+    confirmed_by: str | None = Field(default=None, pattern=r"^https?://\S+$")
 
     @model_validator(mode="after")
     def _no_duplicates(self) -> CalendarOverride:

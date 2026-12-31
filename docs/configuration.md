@@ -33,3 +33,15 @@ Overrides that stop matching the data fail the build, so they never go stale sil
 that no longer exists, adding a public day the sources already have, or adding local days that differ from the
 official list once it is published. A hand-added local day that the official source later confirms keeps its name;
 the build only warns you to turn the `add` into a `rename`.
+
+Until the official source publishes a year, its national and regional dates are marked provisional. If you have
+checked them against another official page, such as a town hall's holiday calendar, record that page and the year is
+published as confirmed:
+
+```yaml
+es/ct/barcelona:
+  confirmed_by: https://ajuntament.barcelona.cat/calendarifestius/ca/
+```
+
+Once the official source publishes the year, its dates are still cross-checked and the build warns you to remove
+`confirmed_by`.
