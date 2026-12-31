@@ -59,6 +59,27 @@ def test_changed_event_bumps_sequence_and_stamp(make_cal: object, berlin: Calend
     assert (n.summary, n.status, n.sequence, n.dtstamp) == ("Neujahr", "CONFIRMED", 1, T1)
 
 
+def test_pending_review_keeps_its_stamp(berlin: CalendarConfig) -> None:
+    d = date(2027, 1, 1)
+    published = ics.parse(ics.render(berlin, [Holiday(d, "Neujahr", Kind.PUBLIC)], {}, T0))[1]
+    change = [Holiday(d, "Neujahrstag", Kind.PUBLIC)]
+    pending = ics.parse(ics.render(berlin, change, published, T1))[1]
+    later = datetime(2027, 3, 2, 6, 0, tzinfo=UTC)
+    # Rebuilding the same pending change the next day reproduces the review PR byte for byte.
+    assert ics.render(berlin, change, published, later, pending) == ics.render(
+        berlin, change, published, T1
+    )
+    # A different change, or a stale pending feed, gets a fresh stamp.
+    (n,) = ics.parse(
+        ics.render(berlin, [Holiday(d, "Neujahr!", Kind.PUBLIC)], published, later, pending)
+    )[1].values()
+    assert (n.sequence, n.dtstamp) == (1, later)
+    # Published moved on since the PR was opened: its sequence would no longer advance.
+    moved = ics.parse(ics.render(berlin, [Holiday(d, "Neujahr?", Kind.PUBLIC)], published, T1))[1]
+    (n,) = ics.parse(ics.render(berlin, change, moved, later, pending))[1].values()
+    assert (n.sequence, n.dtstamp) == (2, later)
+
+
 def test_read_missing_feed(tmp_path: Path) -> None:
     assert ics.read_feed(tmp_path / "nope.ics") == {}
 
@@ -84,3 +105,10 @@ def test_duplicate_uid_is_rejected(berlin: CalendarConfig) -> None:
     end = feed.index(b"END:VEVENT") + len(b"END:VEVENT\r\n")
     with pytest.raises(ics.FeedError, match="duplicate UID"):
         ics.parse(feed[:end] + feed[start:])
+
+
+def test_unparsable_lines_are_rejected(berlin: CalendarConfig) -> None:
+    # icalendar would skip them silently, hiding them from the diff.
+    feed = ics.render(berlin, [Holiday(date(2027, 1, 1), "Neujahr", Kind.PUBLIC)], {}, T0)
+    with pytest.raises(ics.FeedError, match="unparsable"):
+        ics.parse(feed.replace(b"END:VEVENT", b"garbage\r\nEND:VEVENT"))

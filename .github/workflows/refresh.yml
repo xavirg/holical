@@ -14,6 +14,10 @@ on:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash # -eo pipefail; the implicit default is bash -e only
+
 concurrency:
   group: refresh
   cancel-in-progress: false
@@ -77,9 +81,18 @@ jobs:
           uv run pytest -q
           uv run holical check
 
+      # Feeds of an open review PR: unchanged pending events keep their stamps, so a daily
+      # rebuild doesn't rewrite the PR. Public repository, so no token is needed.
+      - name: Fetch the pending review branch
+        run: |
+          mkdir pending
+          if git ls-remote --exit-code --heads "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" feeds-review >/dev/null; then
+            git clone -q --depth 1 --branch feeds-review "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" pending
+          fi
+
       - name: Build
         working-directory: app
-        run: uv run holical build --previous ../published --out ../dist --report ../report.json --base-url "$BASE_URL"
+        run: uv run holical build --previous ../published --pending ../pending --out ../dist --report ../report.json --base-url "$BASE_URL"
 
       - name: Diff against published feeds
         id: diff
@@ -109,8 +122,9 @@ jobs:
           find published -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
           cp -R dist/. published/
 
+      # Only main publishes: a manual run on another branch is a dry run of that branch's build.
       - name: Publish additive change
-        if: steps.diff.outputs.change == 'additive'
+        if: steps.diff.outputs.change == 'additive' && github.ref == 'refs/heads/main'
         working-directory: published
         env:
           GH_TOKEN: ${{ github.token }}
@@ -121,7 +135,7 @@ jobs:
           auth push origin feeds
 
       - name: Open review PR for destructive change
-        if: steps.diff.outputs.change == 'destructive'
+        if: steps.diff.outputs.change == 'destructive' && github.ref == 'refs/heads/main'
         uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8.1.5
         with:
           path: published
@@ -134,7 +148,7 @@ jobs:
           labels: feeds-review
 
       - name: Close outdated review PR
-        if: steps.diff.outputs.change != 'destructive'
+        if: steps.diff.outputs.change != 'destructive' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -143,24 +157,28 @@ jobs:
             gh pr close "$n" --comment "Superseded: the latest build has no destructive changes against \`feeds\`."
           done
 
-      - name: Open data alerts
+      # Separate step so project code never runs with the write token in its environment.
+      - name: List data alerts
         working-directory: app
+        run: uv run holical alerts ../report.json > ../alerts.json
+
+      - name: Open data alerts
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          alerts=$(uv run holical alerts ../report.json)
-          [ "$alerts" = "[]" ] && exit 0
+          [ "$(jq length alerts.json)" -gt 0 ] || exit 0
           gh label create holical-alert --color FBCA04 --force
-          jq -c '.[]' <<<"$alerts" | while read -r alert; do
+          open=$(gh issue list --state open --label holical-alert --limit 1000 --json title --jq '.[].title')
+          jq -c '.[]' alerts.json | while read -r alert; do
             title=$(jq -r .title <<<"$alert")
-            open=$(gh issue list --state open --label holical-alert --json title --jq ".[] | select(.title == \"$title\") | .title")
-            [ -n "$open" ] || gh issue create --title "$title" --body "$(jq -r .body <<<"$alert")" --label holical-alert
+            grep -Fxq -- "$title" <<<"$open" || gh issue create --title "$title" --body "$(jq -r .body <<<"$alert")" --label holical-alert
           done
 
   deploy:
     needs: build
-    if: needs.build.outputs.change == 'additive' || needs.build.outputs.stale == 'true'
+    if: github.ref == 'refs/heads/main' && (needs.build.outputs.change == 'additive' || needs.build.outputs.stale == 'true')
     uses: ./.github/workflows/deploy.yml
     permissions:
       contents: read
@@ -169,7 +187,7 @@ jobs:
 
   status:
     needs: [build, deploy]
-    if: always()
+    if: always() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -183,16 +201,16 @@ jobs:
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: |
           gh label create refresh-failure --color B60205 --force
-          n=$(gh issue list --state open --label refresh-failure --json number --jq '.[0].number // empty')
+          n=$(gh issue list --state open --label refresh-failure --limit 1 --json number --jq '.[0].number // empty')
           if [ -n "$n" ]; then
-            gh issue comment "$n" --body "Failed again: $RUN_URL"
+            gh issue comment "$n" --body "Failed again ($GITHUB_EVENT_NAME): $RUN_URL"
           else
             gh issue create --label refresh-failure --title "Feed refresh is failing" \
-              --body "The scheduled refresh failed: $RUN_URL. Published feeds were left unchanged."
+              --body "The refresh ($GITHUB_EVENT_NAME) failed: $RUN_URL. Check the run for which job failed; if it was the deploy, the \`feeds\` branch may be ahead of the live site until the next successful run redeploys it."
           fi
       - name: Close the failure issue
         if: "!contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')"
         run: |
-          for n in $(gh issue list --state open --label refresh-failure --json number --jq '.[].number'); do
+          for n in $(gh issue list --state open --label refresh-failure --limit 1000 --json number --jq '.[].number'); do
             gh issue close "$n" --comment "Recovered: $RUN_URL"
           done

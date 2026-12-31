@@ -201,6 +201,7 @@ def build(
     session: requests.Session,
     now: datetime,
     base_url: str | None = None,
+    pending_dir: Path | None = None,
 ) -> Report:
     report = Report()
     years = config.years(now.date())
@@ -224,7 +225,8 @@ def build(
             if r.provisional:
                 report.provisional.append((cal.key, year))
         previous = ics.read_feed(previous_dir / f"{cal.key}.ics") if previous_dir else {}
-        feeds[cal.key] = ics.render(cal, events, previous, now)
+        pending = ics.read_feed(pending_dir / f"{cal.key}.ics") if pending_dir else {}
+        feeds[cal.key] = ics.render(cal, events, previous, now, pending)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     for key, content in feeds.items():

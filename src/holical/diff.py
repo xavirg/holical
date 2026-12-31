@@ -82,11 +82,12 @@ def _is_confirmation(a: ics.PublishedEvent, b: ics.PublishedEvent) -> bool:
 
 
 def _files(directory: Path) -> set[str]:
-    """Relative paths of all files, skipping dotfiles and dot-directories such as .git."""
+    """Relative paths of all files except git metadata. Dotfiles count: publishing replaces
+    everything but .git, so deleting one must go through review like any other file."""
     if not directory.is_dir():  # rglob would silently yield nothing
         raise FileNotFoundError(f"{directory}: not a directory")
     paths = (p.relative_to(directory) for p in directory.rglob("*") if p.is_file())
-    return {p.as_posix() for p in paths if not any(part.startswith(".") for part in p.parts)}
+    return {p.as_posix() for p in paths if p.parts[0] != ".git"}
 
 
 def diff_dirs(old_dir: Path, new_dir: Path) -> list[FeedDiff]:

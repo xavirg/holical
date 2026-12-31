@@ -7,6 +7,10 @@ on:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash # -eo pipefail; the implicit default is bash -e only
+
 concurrency:
   group: pages
   cancel-in-progress: false

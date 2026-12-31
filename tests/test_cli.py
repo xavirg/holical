@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import json
 import shutil
-from datetime import date
+from datetime import UTC, date, datetime, tzinfo
 from pathlib import Path
+from typing import Self
 
 import pytest
 import responses
@@ -12,6 +13,18 @@ from holical import cli
 from holical.build import Report
 
 ROOT = Path(__file__).parent.parent
+
+
+class FrozenDatetime(datetime):
+    @classmethod
+    def now(cls, tz: tzinfo | None = None) -> Self:
+        return cls(2026, 12, 30, 6, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def _frozen_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin the build's clock: the published years and the fixtures depend on it."""
+    monkeypatch.setattr(cli, "datetime", FrozenDatetime)
 
 
 @pytest.fixture
@@ -58,7 +71,8 @@ def test_end_to_end(
     assert "SUMMARY:Diada Nacional de Catalunya\r\n" in bcn
     assert "webcal://example.github.io/holical/es/ct/tiana.ics" in (out / "index.html").read_text()
     data = json.loads(report.read_text())
-    assert ["es/ct/tiana", 2027] in data["missing_local"]
+    assert data["missing_local"] == data["provisional"] == []  # 2027 confirmed via overrides
+    assert ["es/ct/tiana", 2027, 12, 2] in data["counts"]
     assert ["es/ct/tiana", 2026, 12, 2] in data["counts"]
 
     # Rebuilding against the published feeds changes nothing.
@@ -113,7 +127,7 @@ def test_annotations_are_single_line(
 
 @responses.activate
 def test_source_outage_fails_build(repo: Path) -> None:
-    responses.get("https://analisi.transparenciacatalunya.cat/resource/yf2b-mjr6.json", status=503)
+    responses.get("https://analisi.transparenciacatalunya.cat/resource/8qnu-agns.json", status=503)
     assert run(repo, "build", "--out", str(repo / "dist")) == 1
     assert not (repo / "dist").exists()
 
@@ -172,3 +186,12 @@ def test_alerts_bad_report(tmp_path: Path, content: str | None) -> None:
 
 def test_diff_missing_dir(tmp_path: Path) -> None:
     assert cli.main(["diff", str(tmp_path / "nope"), str(tmp_path)]) == 1
+
+
+def test_alerts_invalid_today(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = tmp_path / "r.json"
+    path.write_text(Report().to_json())
+    with pytest.raises(SystemExit) as e:
+        cli.main(["alerts", str(path), "--today", "2027-13-01"])
+    assert e.value.code == 2
+    assert "--today" in capsys.readouterr().err

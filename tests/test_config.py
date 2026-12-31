@@ -116,6 +116,7 @@ class TestOverrides:
                 r"duplicate keys \['es/ct/tiana'\]",
             ),
             ("es/ct/tiana:\n  rename: {2026-06-13: A, 2026-06-13: B}\n", "duplicate keys"),
+            ('es/ct/tiana:\n  rename: {2026-06-13: ""}\n', "at least 1 character"),
         ],
     )
     def test_invalid(self, tmp_path: Path, config: Config, content: str, match: str) -> None:
@@ -153,3 +154,9 @@ def test_override_before_start_year(tmp_path: Path, make_cal: CalFactory) -> Non
     (tmp_path / "2025.yaml").write_text("{}")
     with pytest.raises(ConfigError, match="before start_year"):
         check_overrides_dir(tmp_path, Config(start_year=2026, calendars=[make_cal()]))
+
+
+def test_confirmed_by_without_source(tmp_path: Path, make_cal: CalFactory) -> None:
+    (tmp_path / "2026.yaml").write_text("es/ct/tiana:\n  confirmed_by: https://example.org/\n")
+    with pytest.raises(ConfigError, match="needs an official source"):
+        check_overrides_dir(tmp_path, Config(start_year=2026, calendars=[make_cal(source=None)]))
