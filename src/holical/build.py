@@ -22,6 +22,7 @@ from holical.config import (
 )
 from holical.model import Holiday, Kind
 from holical.sources import Source, library, make_source
+from holical.sources.base import OfficialYear
 from holical.validate import ValidationFailed
 
 
@@ -69,7 +70,7 @@ def build_year(
         result.warnings.append(f"{cal.key} {year}: possibly untranslated names: {names}")
 
     official = source.fetch(year) if source else None
-    result.provisional = official is not None and official.public is None
+    result.provisional = _is_provisional(cal.key, year, official, override, result.warnings)
     items = {d: Holiday(d, n, Kind.PUBLIC, result.provisional) for d, n in public.items()}
 
     # Public-holiday corrections apply before the official cross-check, so an override
@@ -115,6 +116,30 @@ def build_year(
     result.holidays = [items[d] for d in sorted(items)]
     validate.check_final(cal.key, year, result.holidays)
     return result
+
+
+def _is_provisional(
+    cal_key: str,
+    year: int,
+    official: OfficialYear | None,
+    override: CalendarOverride,
+    warnings: list[str],
+) -> bool:
+    """Provisional while the official calendar is unpublished, unless a person confirmed it."""
+    unpublished = official is not None and official.public is None
+    if override.confirmed_by is None:
+        return unpublished
+    if official is None:
+        raise ValidationFailed(
+            f"{cal_key} {year}: override 'confirmed_by' has no effect: "
+            "the calendar has no official source"
+        )
+    if not unpublished:
+        warnings.append(
+            f"{cal_key} {year}: the official calendar is now published; "
+            "remove the override 'confirmed_by'"
+        )
+    return False
 
 
 def _add_locals(
@@ -210,24 +235,72 @@ def build(
     return report
 
 
+# Same look as https://xavirg.github.io/receptes/. No build timestamp: the page must
+# stay byte-identical between runs, or every refresh would publish a change.
+INDEX_STYLE = """
+* { box-sizing: border-box; }
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
+        sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 1em;
+    overflow-wrap: break-word;
+}
+.banner a:visited, .banner a:link { text-decoration: none; color: black; }
+.brutal-grid {
+    display: grid;
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, 1fr);
+    column-gap: 2em;
+}
+.calendar li, .help li { padding-bottom: 0.5rem; }
+.help { max-width: 70ch; line-height: 1.5; }
+.generated { color: #595959; font-size: 0.85em; }
+hr { border: none; border-top: 2px solid black; margin: 2em 0; }
+@media (max-width: 800px) { .brutal-grid { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { body { padding: 0.75em; } h1 { font-size: 1.6em; } }
+@media (prefers-color-scheme: dark) {
+    body { background-color: #000; color: #e8e6e3; }
+    .banner a:visited, .banner a:link { color: white; }
+    a:link { color: #3391ff; }
+    a:visited { color: #ba55d3; }
+    hr { border-top-color: #e8e6e3; }
+    .generated { color: #9a9a9a; }
+}
+"""
+
+
 def render_index(config: Config, base_url: str | None) -> str:
-    rows = []
+    cards = []
     for cal in config.calendars:
         name, file = html.escape(cal.name), f"{cal.key}.ics"
-        links = [f'<a href="{file}">{file}</a>']
+        links = []
         if base_url:
             webcal = "webcal://" + base_url.rstrip("/").split("://", 1)[-1] + "/" + file
-            links.append(f'<a href="{html.escape(webcal)}">subscribe</a>')
-        rows.append(f"<li><strong>{name}</strong> — {' · '.join(links)}</li>")
-    items = "\n".join(rows)
+            links.append(f'<li><a href="{html.escape(webcal)}">Subscribe</a></li>')
+        links.append(f'<li><a href="{file}">{file}</a></li>')
+        cards.append(
+            f'<div class="calendar">\n<h2>{name}</h2>\n<ul>\n'
+            + "\n".join(links)
+            + "\n</ul>\n</div>"
+        )
     return (
-        '<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        "<title>holical</title></head>\n<body>\n<h1>Holiday calendars</h1>\n"
-        f"<ul>\n{items}\n</ul>\n"
-        "<p>Subscribe by URL in Google Calendar on a computer (Other calendars → + → From URL), "
-        "in the iPhone Calendar app (Calendars → Add Calendar → Add Subscription Calendar, "
-        "Account: iCloud), or on a Mac (Calendar → File → New Calendar Subscription, "
-        "Location: iCloud).</p>\n"
-        "</body>\n</html>\n"
+        '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="UTF-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1.0">\n'
+        f"<title>Holiday calendars</title>\n<style>{INDEX_STYLE}</style>\n</head>\n<body>\n"
+        '<header>\n<div class="banner"><h1><a href="./">Holiday calendars</a></h1></div>\n'
+        '<aside class="generated">Subscribe once; every year updates itself.</aside>\n'
+        "</header>\n"
+        f'<div class="brutal-grid">\n' + "\n".join(cards) + "\n</div>\n<hr>\n"
+        '<div class="help">\n<h2>How to subscribe</h2>\n<ul>\n'
+        "<li><strong>Google Calendar</strong>, in a browser on a computer: Other calendars → + → "
+        "From URL, then paste the feed URL.</li>\n"
+        "<li><strong>iPhone</strong>: Calendar app → Calendars → Add Calendar → Add Subscription "
+        "Calendar, paste the feed URL, Account: iCloud.</li>\n"
+        "<li><strong>Mac</strong>: Calendar → File → New Calendar Subscription, "
+        "paste the feed URL, Location: iCloud.</li>\n"
+        "</ul>\n"
+        '<p class="generated">Subscribe; don\'t import. Imported events never update.</p>\n'
+        "</div>\n</body>\n</html>\n"
     )

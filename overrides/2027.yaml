@@ -3,6 +3,8 @@
 # Once the official source lists the same dates, the build keeps these names and
 # warns to turn the entries into `rename`. Different dates fail the build.
 es/ct/barcelona:
+  # The page also lists the 12 national and Catalan days, matching the library.
+  confirmed_by: https://ajuntament.barcelona.cat/calendarifestius/ca/
   add:
     - {date: 2027-05-17, name: Segona Pasqua (Pasqua Granada), kind: local}
     - {date: 2027-09-24, name: La Mercè, kind: local}

@@ -265,6 +265,30 @@ def test_untranslated_names_warn(make_cal: CalFactory, monkeypatch: pytest.Monke
     assert r.warnings == ["es/ct/tiana 2026: possibly untranslated names: ['Año Nuevo']"]
 
 
+def test_confirmed_by_publishes_unofficial_year_as_confirmed(make_cal: CalFactory) -> None:
+    override = CalendarOverride(confirmed_by="https://example.org/festius")
+    r = build_year(make_cal(), 2027, FakeSource(None, None), override)
+    assert not r.provisional
+    assert not any(h.provisional for h in r.holidays)
+    assert r.warnings == []
+
+
+def test_confirmed_by_is_stale_once_official(make_cal: CalFactory) -> None:
+    override = CalendarOverride(confirmed_by="https://example.org/festius")
+    r = build_year(make_cal(), 2026, FakeSource(OFFICIAL_CT_2026, TIANA_2026), override)
+    assert not r.provisional
+    assert r.warnings == [
+        "es/ct/tiana 2026: the official calendar is now published; "
+        "remove the override 'confirmed_by'"
+    ]
+
+
+def test_confirmed_by_without_source_fails(berlin: CalendarConfig) -> None:
+    override = CalendarOverride(confirmed_by="https://example.org/feiertage")
+    with pytest.raises(ValidationFailed, match="no official source"):
+        build_year(berlin, 2027, None, override)
+
+
 def test_public_add_in_provisional_year_is_provisional(make_cal: CalFactory) -> None:
     override = CalendarOverride(
         add=[AddEntry(date=date(2027, 8, 16), name="Dilluns", kind=Kind.PUBLIC)]
