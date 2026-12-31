@@ -1,13 +1,79 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>holical</title></head>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Holiday calendars</title>
+<style>
+* { box-sizing: border-box; }
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
+        sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 1em;
+    overflow-wrap: break-word;
+}
+.banner a:visited, .banner a:link { text-decoration: none; color: black; }
+.brutal-grid {
+    display: grid;
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, 1fr);
+    column-gap: 2em;
+}
+.calendar li, .help li { padding-bottom: 0.5rem; }
+.help { max-width: 70ch; line-height: 1.5; }
+.generated { color: #595959; font-size: 0.85em; }
+hr { border: none; border-top: 2px solid black; margin: 2em 0; }
+@media (max-width: 800px) { .brutal-grid { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { body { padding: 0.75em; } h1 { font-size: 1.6em; } }
+@media (prefers-color-scheme: dark) {
+    body { background-color: #000; color: #e8e6e3; }
+    .banner a:visited, .banner a:link { color: white; }
+    a:link { color: #3391ff; }
+    a:visited { color: #ba55d3; }
+    hr { border-top-color: #e8e6e3; }
+    .generated { color: #9a9a9a; }
+}
+</style>
+</head>
 <body>
-<h1>Holiday calendars</h1>
+<header>
+<div class="banner"><h1><a href="./">Holiday calendars</a></h1></div>
+<aside class="generated">Subscribe once; every year updates itself.</aside>
+</header>
+<div class="brutal-grid">
+<div class="calendar">
+<h2>Festius Barcelona</h2>
 <ul>
-<li><strong>Festius Barcelona</strong> — <a href="es/ct/barcelona.ics">es/ct/barcelona.ics</a> · <a href="webcal://xavirg.github.io/holical/es/ct/barcelona.ics">subscribe</a></li>
-<li><strong>Feiertage Berlin</strong> — <a href="de/be/berlin.ics">de/be/berlin.ics</a> · <a href="webcal://xavirg.github.io/holical/de/be/berlin.ics">subscribe</a></li>
-<li><strong>Festius Tiana</strong> — <a href="es/ct/tiana.ics">es/ct/tiana.ics</a> · <a href="webcal://xavirg.github.io/holical/es/ct/tiana.ics">subscribe</a></li>
+<li><a href="webcal://xavirg.github.io/holical/es/ct/barcelona.ics">Subscribe</a></li>
+<li><a href="es/ct/barcelona.ics">es/ct/barcelona.ics</a></li>
 </ul>
-<p>Subscribe by URL in Google Calendar on a computer (Other calendars → + → From URL), in the iPhone Calendar app (Calendars → Add Calendar → Add Subscription Calendar, Account: iCloud), or on a Mac (Calendar → File → New Calendar Subscription, Location: iCloud).</p>
+</div>
+<div class="calendar">
+<h2>Feiertage Berlin</h2>
+<ul>
+<li><a href="webcal://xavirg.github.io/holical/de/be/berlin.ics">Subscribe</a></li>
+<li><a href="de/be/berlin.ics">de/be/berlin.ics</a></li>
+</ul>
+</div>
+<div class="calendar">
+<h2>Festius Tiana</h2>
+<ul>
+<li><a href="webcal://xavirg.github.io/holical/es/ct/tiana.ics">Subscribe</a></li>
+<li><a href="es/ct/tiana.ics">es/ct/tiana.ics</a></li>
+</ul>
+</div>
+</div>
+<hr>
+<div class="help">
+<h2>How to subscribe</h2>
+<ul>
+<li><strong>Google Calendar</strong>, in a browser on a computer: Other calendars → + → From URL, then paste the feed URL.</li>
+<li><strong>iPhone</strong>: Calendar app → Calendars → Add Calendar → Add Subscription Calendar, paste the feed URL, Account: iCloud.</li>
+<li><strong>Mac</strong>: Calendar → File → New Calendar Subscription, paste the feed URL, Location: iCloud.</li>
+</ul>
+<p class="generated">Subscribe; don't import. Imported events never update.</p>
+</div>
 </body>
 </html>
