@@ -1,0 +1,30 @@
+# Each entry becomes <country>/<subdiv>/<id>.ics (lowercase, e.g. es/ct/barcelona.ics).
+# Names are in `language`, one of the languages the `holidays` library supports for
+# the country.
+start_year: 2026
+calendars:
+  - id: barcelona
+    name: Festius Barcelona
+    place: Barcelona
+    country: ES
+    subdiv: CT
+    language: ca
+    timezone: Europe/Madrid
+    source: {name: catalonia, municipality: "08019"}
+
+  - id: berlin
+    name: Feiertage Berlin
+    place: Berlin
+    country: DE
+    subdiv: BE
+    language: de
+    timezone: Europe/Berlin
+
+  - id: tiana
+    name: Festius Tiana
+    place: Tiana
+    country: ES
+    subdiv: CT
+    language: ca
+    timezone: Europe/Madrid
+    source: {name: catalonia, municipality: "08282"}

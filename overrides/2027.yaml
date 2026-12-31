@@ -1,0 +1,8 @@
+# Barcelona announced its 2027 local holidays before the Generalitat's open data
+# had them: https://ajuntament.barcelona.cat/calendarifestius/ca/
+# Once the official source lists the same dates, the build keeps these names and
+# warns to turn the entries into `rename`. Different dates fail the build.
+es/ct/barcelona:
+  add:
+    - {date: 2027-05-17, name: Segona Pasqua (Pasqua Granada), kind: local}
+    - {date: 2027-09-24, name: La Mercè, kind: local}

@@ -1,0 +1,35 @@
+# Configuration
+
+`calendars.yaml` defines the feeds:
+
+```yaml
+start_year: 2026            # history kept from this year; feeds run through next year
+calendars:
+  - id: tiana               # -> es/ct/tiana.ics
+    name: Festius Tiana     # calendar name shown in apps
+    place: Tiana            # used in local holiday titles
+    country: ES             # ISO 3166-1 alpha-2
+    subdiv: CT              # ISO 3166-2 region; omit for country-wide holidays only
+    language: ca            # any language `holidays` supports for the country
+    timezone: Europe/Madrid
+    source: {name: catalonia, municipality: "08282"}   # INE code; omit for no local holidays
+```
+
+To add a city, add an entry and push. Without `subdiv` the feed is `<country>/<id>.ics`, e.g.
+`country: FR` with `language: fr`, or `country: SI` with `language: sl`. Regions with municipal
+holidays need a source, see [sources.md](sources.md).
+
+`overrides/<year>.yaml` holds manual corrections, reviewed like code:
+
+```yaml
+es/ct/barcelona:           # feed path without .ics
+  rename: {2026-09-24: La Mercè}
+de/be/berlin:
+  add: [{date: 2026-06-13, name: Stadtfest, kind: local}]
+  remove: [2026-03-08]
+```
+
+Overrides that stop matching the data fail the build, so they never go stale silently. For example, renaming a day
+that no longer exists, adding a public day the sources already have, or adding local days that differ from the
+official list once it is published. A hand-added local day that the official source later confirms keeps its name;
+the build only warns you to turn the `add` into a `rename`.

@@ -1,0 +1,15 @@
+version: 2
+updates:
+  # A `holidays` upgrade that changes names or dates fails the golden test in CI,
+  # and once merged, surfaces as a reviewable feeds PR rather than going live silently.
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

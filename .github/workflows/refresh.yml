@@ -1,0 +1,198 @@
+# Rebuilds the feeds and publishes them to the `feeds` branch + GitHub Pages.
+# Additive changes are published automatically; removals or modifications open a
+# PR against `feeds` and are only published once a human merges it.
+name: Refresh feeds
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # weekly
+    - cron: "30 6 * 10-12,1 *" # daily Oct-Jan, when next year's calendars appear
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [calendars.yaml, "overrides/**", "src/**", pyproject.toml, uv.lock]
+
+permissions: {}
+
+concurrency:
+  group: refresh
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # push to the feeds branch
+      pull-requests: write # open review PRs
+      issues: write # data alerts
+    outputs:
+      change: ${{ steps.diff.outputs.change }}
+      stale: ${{ steps.live.outputs.stale }}
+    steps:
+      # Not from github.event.repository: scheduled runs have no repository in their payload.
+      - name: Resolve the public base URL
+        env:
+          FEEDS_BASE_URL: ${{ vars.FEEDS_BASE_URL }}
+        run: echo "BASE_URL=${FEEDS_BASE_URL:-https://$GITHUB_REPOSITORY_OWNER.github.io/${GITHUB_REPOSITORY#*/}}" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: published
+          # The token is passed only to the git commands that push (below), so it is
+          # not on disk while dependencies run during the build.
+          persist-credentials: false
+
+      - name: Check out the feeds branch (create it on first run)
+        working-directory: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          auth() { git -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" "$@"; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if auth ls-remote --exit-code --heads origin feeds >/dev/null; then
+            auth fetch --depth=1 origin feeds:refs/remotes/origin/feeds
+            git switch -c feeds origin/feeds
+          else
+            git switch --orphan feeds
+            git commit --allow-empty -m "Initialize feeds branch"
+            auth push origin feeds
+          fi
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          working-directory: app
+
+      - name: Test
+        working-directory: app
+        run: |
+          uv sync --frozen
+          uv run pytest -q
+          uv run holical check
+
+      - name: Build
+        working-directory: app
+        run: uv run holical build --previous ../published --out ../dist --report ../report.json --base-url "$BASE_URL"
+
+      - name: Diff against published feeds
+        id: diff
+        working-directory: app
+        run: |
+          uv run holical diff ../published ../dist --summary ../summary.md
+          cat ../summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the live site matches the feeds branch
+        id: live
+        run: |
+          stale=false
+          files=$(find published -name '*.ics' -not -path 'published/.git/*' | sort)
+          [ -n "$files" ] && [ -e published/index.html ] || stale=true
+          for f in $files published/index.html; do
+            [ "$stale" = true ] && break
+            if ! curl -fsS --max-time 30 "${BASE_URL%/}/${f#published/}?v=$GITHUB_RUN_ID" -o live.ics \
+               || ! cmp -s live.ics "$f"; then
+              stale=true; break
+            fi
+          done
+          echo "stale=$stale" >> "$GITHUB_OUTPUT"
+
+      - name: Stage new feeds
+        if: steps.diff.outputs.change != 'none'
+        run: |
+          find published -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -R dist/. published/
+
+      - name: Publish additive change
+        if: steps.diff.outputs.change == 'additive'
+        working-directory: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          auth() { git -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" "$@"; }
+          git add -A
+          git commit -q -m "Update feeds" -m "$(cat ../summary.md)"
+          auth push origin feeds
+
+      - name: Open review PR for destructive change
+        if: steps.diff.outputs.change == 'destructive'
+        uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8.1.5
+        with:
+          path: published
+          base: feeds
+          branch: feeds-review
+          delete-branch: true
+          title: "Review feed changes (removals or modifications)"
+          body-path: ${{ github.workspace }}/summary.md
+          commit-message: Update feeds (reviewed)
+          labels: feeds-review
+
+      - name: Close outdated review PR
+        if: steps.diff.outputs.change != 'destructive'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for n in $(gh pr list --base feeds --head feeds-review --state open --json number --jq '.[].number'); do
+            gh pr close "$n" --comment "Superseded: the latest build has no destructive changes against \`feeds\`."
+          done
+
+      - name: Open data alerts
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          alerts=$(uv run holical alerts ../report.json)
+          [ "$alerts" = "[]" ] && exit 0
+          gh label create holical-alert --color FBCA04 --force
+          jq -c '.[]' <<<"$alerts" | while read -r alert; do
+            title=$(jq -r .title <<<"$alert")
+            open=$(gh issue list --state open --label holical-alert --json title --jq ".[] | select(.title == \"$title\") | .title")
+            [ -n "$open" ] || gh issue create --title "$title" --body "$(jq -r .body <<<"$alert")" --label holical-alert
+          done
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.change == 'additive' || needs.build.outputs.stale == 'true'
+    uses: ./.github/workflows/deploy.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+
+  status:
+    needs: [build, deploy]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open or update the failure issue
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          gh label create refresh-failure --color B60205 --force
+          n=$(gh issue list --state open --label refresh-failure --json number --jq '.[0].number // empty')
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --body "Failed again: $RUN_URL"
+          else
+            gh issue create --label refresh-failure --title "Feed refresh is failing" \
+              --body "The scheduled refresh failed: $RUN_URL. Published feeds were left unchanged."
+          fi
+      - name: Close the failure issue
+        if: "!contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')"
+        run: |
+          for n in $(gh issue list --state open --label refresh-failure --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "Recovered: $RUN_URL"
+          done

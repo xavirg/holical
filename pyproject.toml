@@ -1,0 +1,60 @@
+[project]
+name = "holical"
+version = "0.1.0"
+description = "Public holiday calendars published as subscribable iCalendar feeds"
+authors = [
+    { name = "Javi Rodriguez" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "holidays>=0.111",
+    "icalendar>=7.3.3",
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.5",
+    "requests>=2.34.2",
+]
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "responses>=0.26.3",
+    "ruff>=0.17.8",
+    "types-pyyaml>=6.0.12.20261230",
+    "types-requests>=2.33.0.20261030",
+]
+
+[project.scripts]
+holical = "holical.cli:main"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "PL", "S"]
+ignore = ["PLR2004", "PLR0913"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "PLR0915"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.coverage.run]
+source = ["holical"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
