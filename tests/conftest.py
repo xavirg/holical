@@ -15,6 +15,14 @@ from holical.sources.catalonia import BASE_URL, LOCAL_DATASET, PUBLIC_DATASET
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
+@pytest.fixture(autouse=True)
+def _no_github_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep tests run inside GitHub Actions from writing to the real run's summary,
+    step outputs and annotations; tests that need them set their own."""
+    for var in ("GITHUB_ACTIONS", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"):
+        monkeypatch.delenv(var, raising=False)
+
+
 def _fixture_for(url: str) -> str:
     parsed = urlparse(url)
     where = parse_qs(parsed.query)["$where"][0]
